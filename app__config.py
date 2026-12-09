@@ -17,6 +17,13 @@ def _b(name, default):
     return os.getenv(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
 
 
+# Lista única de especialistas (main.py y master.py la importan de aquí)
+BOT_NAMES = ["wyckoff", "volume", "momentum", "volatility", "intelligence", "vob", "utbot"]
+
+# Helpers públicos para que cada bot lea sus propios parámetros del entorno
+env_f, env_i, env_b = _f, _i, _b
+
+
 @dataclass(frozen=True)
 class Config:
     service: str

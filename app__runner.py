@@ -13,9 +13,10 @@ def run_cycle(ex, cfg, store, mod, reload_markets=False):
     universe = get_universe(ex, cfg, reload_markets)
     ctx = mod.prepare(ex, cfg)
     ok = fail = 0
+    limit = max(cfg.candle_limit, getattr(mod, "CANDLES", 0))  # p. ej. VOB necesita más historial
     for sym, qv, price in universe:
         try:
-            df = fetch_df(ex, sym, cfg.timeframe, cfg.candle_limit)
+            df = fetch_df(ex, sym, cfg.timeframe, limit)
             res = mod.analyze(df, ctx, sym)
             if res is None:
                 continue

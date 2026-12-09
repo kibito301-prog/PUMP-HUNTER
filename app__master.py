@@ -1,15 +1,20 @@
-"""Master Brain: combina los reportes de los 5 bots, aplica vetos y alerta por Telegram."""
+"""Master Brain: combina los reportes de los 7 bots, aplica vetos y alerta por Telegram."""
 import logging
 import time
 
 from . import telegram
+from .config import BOT_NAMES
 from .store import Store
 
 log = logging.getLogger("master")
 
-BOTS = ["wyckoff", "volume", "momentum", "volatility", "intelligence"]
-WEIGHTS = {"wyckoff": 0.25, "volume": 0.25, "momentum": 0.20, "volatility": 0.15, "intelligence": 0.15}
-MIN_REPORTS = 4  # mínimo de especialistas con dato fresco para evaluar un símbolo
+BOTS = BOT_NAMES
+# Suman 1.0. "vob" y "utbot" son bots de eventos (puntúan alto solo con señal reciente).
+WEIGHTS = {"wyckoff": 0.18, "volume": 0.15, "momentum": 0.14, "volatility": 0.12,
+           "intelligence": 0.11, "vob": 0.17, "utbot": 0.13}
+SHORT_NAME = {"wyckoff": "wyck", "volume": "vol", "momentum": "mom", "volatility": "vola",
+              "intelligence": "intel", "vob": "vob", "utbot": "ut"}
+MIN_REPORTS = max(4, len(BOTS) - 2)  # mínimo de especialistas con dato fresco para evaluar un símbolo
 
 
 def evaluate(symbol, reps, cfg):
@@ -32,6 +37,7 @@ def evaluate(symbol, reps, cfg):
     vol = diag.get("volatility", {})
     mom = diag.get("momentum", {})
     intel = diag.get("intelligence", {})
+    ut = diag.get("utbot", {})
     if vol.get("parabolic"):
         vetoes["long"].append("ya parabólico (no perseguir)")
     if intel.get("funding_extreme_long"):
@@ -57,6 +63,7 @@ def evaluate(symbol, reps, cfg):
         "symbol": symbol, "decision": decision, "price": price, "qv": qv,
         "long": round(scores["long"], 1), "short": round(scores["short"], 1),
         "votes": votes, "n_bots": len(present), "vetoes": vetoes, "notes": notes,
+        "ut_stop": ut.get("stop"),
         "by_bot": {b: {"long": present[b]["long"], "short": present[b]["short"]} for b in present},
     }
 
@@ -68,8 +75,12 @@ def format_alert(dec, cfg):
         f"{icon}  {dec['symbol']}",
         f"Score: {dec[d]:.1f}  |  Votos: {dec['votes'][d]}/{dec['n_bots']}",
         f"Precio: {dec['price']}  |  Vol 24h: ${dec['qv'] / 1e6:.1f}M",
-        " | ".join(f"{b[:4]} {v[d]:.0f}" for b, v in dec["by_bot"].items()),
+        " | ".join(f"{SHORT_NAME.get(b, b[:4])} {v[d]:.0f}" for b, v in dec["by_bot"].items()),
     ]
+    # Referencia de stop: trailing stop del UT Bot, solo si está del lado correcto del precio
+    stop, price = dec.get("ut_stop"), dec.get("price")
+    if stop and price and ((d == "long" and stop < price) or (d == "short" and stop > price)):
+        lines.append(f"Ref. stop (UT): {stop:.8g}  ({(stop / price - 1) * 100:+.2f}%)")
     if dec["notes"]:
         lines.append("Notas: " + ", ".join(dict.fromkeys(dec["notes"])))
     lines.append("⚠️ Solo señal informativa. No se ejecutan órdenes. No es consejo financiero.")
@@ -108,7 +119,7 @@ def run_master(cfg):
     log.info("master started (long>=%s short>=%s votos>=%s cooldown=%smin dry_run=%s)",
              cfg.long_threshold, cfg.short_threshold, cfg.min_agreement, cfg.cooldown_min, cfg.dry_run)
     if cfg.startup_message:
-        telegram.send(cfg.tg_token, cfg.tg_chat, "✅ Crypto Pump Hunter: Master iniciado. Modo solo-señal.")
+        telegram.send(cfg.tg_token, cfg.tg_chat, f"✅ Crypto Pump Hunter: Master iniciado ({len(BOTS)} especialistas). Modo solo-señal.")
     while True:
         try:
             dead = [b for b in BOTS if not store.alive(b)]
