@@ -13,15 +13,16 @@ def run_cycle(ex, cfg, store, mod, reload_markets=False):
     universe = get_universe(ex, cfg, reload_markets)
     ctx = mod.prepare(ex, cfg)
     ok = fail = 0
-    limit = max(cfg.candle_limit, getattr(mod, "CANDLES", 0))  # p. ej. VOB necesita más historial
     for sym, qv, price in universe:
         try:
-            df = fetch_df(ex, sym, cfg.timeframe, limit)
+            df = fetch_df(ex, sym, cfg.timeframe, cfg.candle_limit, ttl=cfg.cache_ttl)
             res = mod.analyze(df, ctx, sym)
             if res is None:
                 continue
             res.update({"bot": mod.NAME, "symbol": sym, "ts": time.time(),
-                        "price": float(df.close.iloc[-1]), "qv": qv})
+                        "price": float(df.close.iloc[-1]), "qv": qv,
+                        "bar_ts": float(df.ts.iloc[-1]), "bar_high": float(df.high.iloc[-1]),
+                        "bar_low": float(df.low.iloc[-1]), "bar_close": float(df.close.iloc[-1])})
             store.put_report(mod.NAME, sym, res, ttl)
             ok += 1
         except Exception as e:

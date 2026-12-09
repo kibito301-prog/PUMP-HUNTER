@@ -1,3 +1,6 @@
+import threading
+import time
+
 import ccxt
 import pandas as pd
 
@@ -12,6 +15,12 @@ def make_exchange(cfg):
     return cls(opts)
 
 
+def is_crypto_base(base):
+    """BingX lista también divisas/materias primas/acciones (p. ej. NCFXEUR2USD, NCCO1OILWTI2USD, NCSKAAPL2USD)."""
+    b = (base or "").upper()
+    return not (b.startswith("NC") and b.endswith("USD"))
+
+
 def get_universe(ex, cfg, reload_markets=False):
     """Perpetuos lineales USDT activos, ordenados por volumen 24h (quote)."""
     markets = ex.load_markets(reload_markets)
@@ -19,6 +28,7 @@ def get_universe(ex, cfg, reload_markets=False):
         s for s, m in markets.items()
         if m.get("swap") and m.get("linear") and m.get("active") is not False
         and m.get("settle") == cfg.quote and m.get("quote") == cfg.quote
+        and (not cfg.only_crypto or is_crypto_base(m.get("base")))
     ]
     try:
         tickers = ex.fetch_tickers(syms)
@@ -40,9 +50,27 @@ def get_universe(ex, cfg, reload_markets=False):
     return rows[: cfg.top_symbols]
 
 
-def fetch_df(ex, symbol, timeframe, limit):
-    """Velas CERRADAS (se descarta la última, que aún se está formando)."""
-    raw = ex.fetch_ohlcv(symbol, timeframe, limit=limit)
-    df = pd.DataFrame(raw, columns=["ts", "open", "high", "low", "close", "volume"]).astype(float)
-    df = df.sort_values("ts").drop_duplicates("ts").reset_index(drop=True)
-    return df.iloc[:-1].reset_index(drop=True)
+_cache = {}
+_locks = {}
+_guard = threading.Lock()
+
+
+def _key_lock(key):
+    with _guard:
+        return _locks.setdefault(key, threading.Lock())
+
+
+def fetch_df(ex, symbol, timeframe, limit, ttl=0):
+    """Velas CERRADAS (se descarta la última, que aún se forma). Con ttl>0 las velas se comparten entre bots
+    del mismo proceso (modo SERVICE=all): una sola petición al exchange por símbolo en vez de siete."""
+    key = (symbol, timeframe, limit)
+    with _key_lock(key):
+        hit = _cache.get(key)
+        if ttl > 0 and hit and time.time() - hit[0] < ttl:
+            return hit[1]
+        raw = ex.fetch_ohlcv(symbol, timeframe, limit=limit)
+        df = pd.DataFrame(raw, columns=["ts", "open", "high", "low", "close", "volume"]).astype(float)
+        df = df.sort_values("ts").drop_duplicates("ts").reset_index(drop=True)
+        df = df.iloc[:-1].reset_index(drop=True)
+        _cache[key] = (time.time(), df)
+        return df

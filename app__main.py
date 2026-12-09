@@ -4,8 +4,9 @@ import sys
 import threading
 import time
 
-from .config import BOT_NAMES, load
+from .config import load
 
+BOT_NAMES = ["wyckoff", "orderflow", "momentum", "volume", "squeeze", "volatility", "intelligence"]
 log = logging.getLogger("main")
 
 
@@ -20,11 +21,11 @@ def _guard(name, fn):
 
 
 def run_all(cfg):
-    """Los 7 bots + Master en un solo servicio (ahorra memoria y coste en Railway)."""
+    """Los 5 bots + Master en un solo servicio (ahorra memoria y coste en Railway)."""
     from .master import run_master
     from .runner import run_bot
 
-    log.info("SERVICE=all: arrancando %d bots + master en un solo proceso", len(BOT_NAMES))
+    log.info("SERVICE=all: arrancando 7 bots + master en un solo proceso")
     for name in BOT_NAMES:
         mod = importlib.import_module(f"app.bots.{name}")
         threading.Thread(target=_guard, args=(name, lambda m=mod: run_bot(cfg, m)),
