@@ -45,6 +45,11 @@ python -m app.main
 
 The included `Dockerfile` is used automatically by Railway.
 
+## Modo económico: un solo servicio (`SERVICE=all`)
+
+Si quieres gastar menos en Railway, crea **un único servicio** con `SERVICE=all`. Ejecuta los 5 bots y el Master como hilos
+dentro del mismo proceso (más Redis). Necesita todas las variables de abajo, incluidas `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID`.
+
 ## Telegram setup
 
 1. Create a bot with Telegram's `@BotFather`.
@@ -57,7 +62,7 @@ The included `Dockerfile` is used automatically by Railway.
 
 | Variable | Example | Notes |
 |---|---|---|
-| `SERVICE` | `master` | One of `wyckoff`, `volume`, `momentum`, `volatility`, `intelligence`, `master` |
+| `SERVICE` | `master` | One of `all`, `wyckoff`, `volume`, `momentum`, `volatility`, `intelligence`, `master` |
 | `REDIS_URL` | Railway Redis URL | Required by all services |
 | `EXCHANGE_ID` | `bingx` | CCXT exchange ID; BingX USDT-M perpetuals use `bingx` with `defaultType=swap` and `defaultSubType=linear` |
 | `QUOTE` | `USDT` | Quote currency |
